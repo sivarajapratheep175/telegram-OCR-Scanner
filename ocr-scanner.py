@@ -34,6 +34,7 @@ MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "15"))
 PDF_DPI = int(os.getenv("PDF_DPI", "150"))
 MAX_IMAGES = int(os.getenv("MAX_IMAGES", "10"))
 SELF_PING_INTERVAL_SECONDS = 10 * 60
+RENDER_PORT = 10000
 
 SUPPORTED_IMAGES = {
     ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"
@@ -576,18 +577,17 @@ async def self_ping_loop(url):
 
 
 async def post_init(application):
-    port = os.getenv("PORT")
-    if not port:
+    if not os.getenv("PORT") and not os.getenv("RENDER_EXTERNAL_URL"):
         logger.info("PORT is not set; Render health endpoint is disabled")
         return
 
     server = await asyncio.start_server(
         health_endpoint,
         host="0.0.0.0",
-        port=int(port),
+        port=RENDER_PORT,
     )
     application.bot_data["health_server"] = server
-    logger.info("Health endpoint listening on port %s at /health", port)
+    logger.info("Health endpoint listening on port %s at /health", RENDER_PORT)
 
     external_url = os.getenv("SELF_PING_URL") or os.getenv("RENDER_EXTERNAL_URL")
     if external_url:

@@ -60,8 +60,8 @@ Telegram bot that extracts text from images and scanned PDF documents using Tess
 - `TESSERACT_CMD`: Optional full path to `tesseract.exe`
 - `SELF_PING_URL`: Optional public base URL override; otherwise Render's `RENDER_EXTERNAL_URL` is used
 
-On Render, deploy this as a Web Service so the app receives `PORT` and
-`RENDER_EXTERNAL_URL`. The bot serves `GET /health` and pings that public route
-every ten minutes. This can prevent inactivity spin-down while the process is
-running, but cannot wake a service that has already stopped or override host
-limits.
+On Render, deploy this as a Web Service and set its `PORT` environment variable
+to `10000`. The bot binds `0.0.0.0:10000`, serves `GET /health`, and uses
+Render's `RENDER_EXTERNAL_URL` to ping that public route every ten minutes.
+This can prevent inactivity spin-down while the process is running, but cannot
+wake a service that has already stopped or override host limits.

@@ -25,7 +25,6 @@ Telegram bot that extracts text from images and scanned PDF documents using Tess
 - Tesseract OCR installed on the host system
 - A Telegram bot token from `@BotFather`
 - Internet access for text translation
-- Render Web Service configured to run the bot, with its `PORT` and `RENDER_EXTERNAL_URL` environment variables
 - Tesseract language packages `eng`, `tam`, and `sin`
 
 ## Setup
@@ -52,6 +51,22 @@ Telegram bot that extracts text from images and scanned PDF documents using Tess
    py ocr-scanner.py
    ```
 
+## Deploy to Render
+
+The Render native Python runtime does not include Tesseract. Deploy with the
+included `Dockerfile` so the OCR engine and English, Tamil, and Sinhala
+language data are installed in the running image.
+
+1. In Render, set the service runtime to **Docker** and keep the repository
+   root as the Docker build context.
+2. Set `PORT` to `10000` and add `BOT_TOKEN` as a secret environment variable.
+3. Optionally set `OCR_LANGUAGES` to `eng+tam+sin`. Render provides
+   `RENDER_EXTERNAL_URL` automatically for the health check and self-ping.
+4. Deploy the latest commit. Let the Dockerfile provide the start command.
+
+The `.dockerignore` excludes `.env`, so the local token file is not copied into
+the image.
+
 ## Configuration
 
 - `BOT_TOKEN`: Telegram bot token (required)
@@ -63,8 +78,7 @@ Telegram bot that extracts text from images and scanned PDF documents using Tess
 - `TESSERACT_CMD`: Optional full path to `tesseract.exe`
 - `SELF_PING_URL`: Optional public base URL override; otherwise Render's `RENDER_EXTERNAL_URL` is used
 
-On Render, deploy this as a Web Service and set its `PORT` environment variable
-to `10000`. The bot binds `0.0.0.0:10000`, serves `GET /health`, and uses
+On Render, the bot binds `0.0.0.0:10000`, serves `GET /health`, and uses
 Render's `RENDER_EXTERNAL_URL` to ping that public route every ten minutes.
 This can prevent inactivity spin-down while the process is running, but cannot
 wake a service that has already stopped or override host limits.

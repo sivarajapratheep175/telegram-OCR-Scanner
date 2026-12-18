@@ -1,0 +1,67 @@
+# SPLANJOX OCR Scanner
+
+Telegram bot that extracts text from images and scanned PDF documents using Tesseract OCR.
+
+## Features
+
+- JPG, JPEG, PNG, WebP, BMP, TIFF image support
+- Multi-page scanned PDF support
+- English, Tamil and Sinhala OCR
+- Multiple images processed as one OCR request
+- Automatic image enhancement
+- OCR result preview
+- TXT, Word and searchable PDF downloads
+- Text translation to English, Tamil or Sinhala
+- Telegram `/translate en|ta|si` command for direct text translation
+- Render `/health` endpoint and a non-blocking ten-minute self-ping
+- Configurable file size, PDF page limit, OCR DPI, and language
+
+## Requirements
+
+- Python 3.11 or newer
+- Tesseract OCR installed on the host system
+- A Telegram bot token from `@BotFather`
+- Internet access for text translation
+- Render Web Service configured to run the bot, with its `PORT` and `RENDER_EXTERNAL_URL` environment variables
+- Tesseract language packages `eng`, `tam`, and `sin`
+
+## Setup
+
+1. Install dependencies:
+   ```powershell
+   py -m pip install -r requirements.txt
+   ```
+
+2. Install Tesseract OCR:
+   - Windows: https://github.com/UB-Mannheim/tesseract/wiki
+   - Ensure the `tesseract` executable is on `PATH`, or set `TESSERACT_CMD` in `.env`.
+   - Install English, Tamil and Sinhala language data.
+
+3. Create the environment file:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+4. Put the Telegram bot token in `.env`.
+
+5. Start the bot:
+   ```powershell
+   py ocr-scanner.py
+   ```
+
+## Configuration
+
+- `BOT_TOKEN`: Telegram bot token (required)
+- `OCR_LANGUAGES`: Tesseract language codes joined with `+`, for example `eng+tam`
+- `MAX_FILE_SIZE_MB`: Maximum upload size in MB
+- `MAX_PDF_PAGES`: Maximum number of PDF pages
+- `PDF_DPI`: PDF rasterization resolution
+- `MAX_IMAGES`: Maximum images accepted in one media batch
+- `TESSERACT_CMD`: Optional full path to `tesseract.exe`
+- `SELF_PING_URL`: Optional public base URL override; otherwise Render's `RENDER_EXTERNAL_URL` is used
+
+On Render, deploy this as a Web Service so the app receives `PORT` and
+`RENDER_EXTERNAL_URL`. The bot serves `GET /health` and pings that public route
+every ten minutes. This can prevent inactivity spin-down while the process is
+running, but cannot wake a service that has already stopped or override host
+limits.

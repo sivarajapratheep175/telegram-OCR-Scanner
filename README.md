@@ -9,10 +9,13 @@ Telegram bot that extracts text from images and scanned PDF documents using Tess
 - English, Tamil and Sinhala OCR
 - Multiple images processed as one OCR request
 - Automatic image enhancement
-- OCR result preview
+- Inline image/PDF scan buttons and OCR language selection
+- OCR results displayed in the processing message, with TXT fallback for long text
+- Plain-message copy action (Telegram bots cannot access the user's clipboard)
 - TXT, Word and searchable PDF downloads
 - Text translation to English, Tamil or Sinhala
-- Telegram `/translate en|ta|si` command for direct text translation
+- `/translate en|ta|si` command for direct text translation
+- Bot command menu configured automatically at startup
 - Render `/health` endpoint and a non-blocking ten-minute self-ping
 - Configurable file size, PDF page limit, OCR DPI, and language
 

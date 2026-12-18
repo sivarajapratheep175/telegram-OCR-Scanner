@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 from docx import Document
 from deep_translator import GoogleTranslator
 from dotenv import load_dotenv
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     ApplicationBuilder,
     CallbackQueryHandler,
@@ -56,18 +56,18 @@ def enhance_image(image):
     return image.point(lambda value: 0 if value < 180 else 255)
 
 
-def extract_image_text(image_path):
+def extract_image_text(image_path, languages=OCR_LANGUAGES):
     with Image.open(image_path) as opened:
         image = enhance_image(opened)
 
     return pytesseract.image_to_string(
         image,
-        lang=OCR_LANGUAGES,
+        lang=languages,
         config="--oem 3 --psm 6",
     ).strip()
 
 
-def extract_pdf_text(pdf_path):
+def extract_pdf_text(pdf_path, languages=OCR_LANGUAGES):
     extracted_pages = []
     document = fitz.open(pdf_path)
 
@@ -91,7 +91,7 @@ def extract_pdf_text(pdf_path):
             )
             page_text = pytesseract.image_to_string(
                 enhance_image(image),
-                lang=OCR_LANGUAGES,
+                lang=languages,
                 config="--oem 3 --psm 6",
             ).strip()
             extracted_pages.append(
@@ -112,7 +112,12 @@ def create_docx(text, output_path):
     document.save(output_path)
 
 
-def create_searchable_pdf(source_path, text, output_path):
+def create_searchable_pdf(
+    source_path,
+    text,
+    output_path,
+    languages=OCR_LANGUAGES,
+):
     if source_path.suffix.lower() == ".pdf":
         source = fitz.open(source_path)
         scale = PDF_DPI / 72
@@ -129,7 +134,7 @@ def create_searchable_pdf(source_path, text, output_path):
             )
             data = pytesseract.image_to_data(
                 enhance_image(image),
-                lang=OCR_LANGUAGES,
+                lang=languages,
                 config="--oem 3 --psm 6",
                 output_type=pytesseract.Output.DICT,
             )
@@ -179,7 +184,7 @@ def create_searchable_pdf(source_path, text, output_path):
 
     data = pytesseract.image_to_data(
         image,
-        lang=OCR_LANGUAGES,
+        lang=languages,
         config="--oem 3 --psm 6",
         output_type=pytesseract.Output.DICT,
     )
@@ -216,22 +221,57 @@ def create_searchable_pdf(source_path, text, output_path):
 def result_keyboard():
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("👁 Preview", callback_data="preview"),
-            InlineKeyboardButton("📄 TXT", callback_data="download_txt"),
+            InlineKeyboardButton("📋 Copy", callback_data="copy_result"),
+            InlineKeyboardButton("📄 Get TXT", callback_data="download_txt"),
+        ],
+        [
+            InlineKeyboardButton("🌐 Translate", callback_data="translate"),
+            InlineKeyboardButton("🔁 Rescan", callback_data="rescan"),
         ],
         [
             InlineKeyboardButton("📝 Word", callback_data="download_docx"),
             InlineKeyboardButton("🔎 Searchable PDF", callback_data="download_pdf"),
         ],
+    ])
+
+
+def main_keyboard():
+    return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("EN", callback_data="translate_en"),
-            InlineKeyboardButton("TA", callback_data="translate_ta"),
-            InlineKeyboardButton("SI", callback_data="translate_si"),
+            InlineKeyboardButton("📸 Scan Image", callback_data="scan_image"),
+            InlineKeyboardButton("📄 Scan PDF", callback_data="scan_pdf"),
+        ],
+        [
+            InlineKeyboardButton("🌐 Language", callback_data="language"),
+            InlineKeyboardButton("❓ Help", callback_data="help"),
         ],
     ])
 
 
-def store_result(context, chat_id, text, source_path=None):
+def language_keyboard():
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("Auto", callback_data="language_auto"),
+            InlineKeyboardButton("English", callback_data="language_eng"),
+        ],
+        [
+            InlineKeyboardButton("தமிழ்", callback_data="language_tam"),
+            InlineKeyboardButton("සිංහල", callback_data="language_sin"),
+        ],
+    ])
+
+
+def translation_keyboard():
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("English", callback_data="translate_en"),
+            InlineKeyboardButton("தமிழ்", callback_data="translate_ta"),
+            InlineKeyboardButton("සිංහල", callback_data="translate_si"),
+        ],
+    ])
+
+
+def store_result(context, chat_id, text, source_path=None, languages=OCR_LANGUAGES):
     persistent_source = None
     if source_path:
         source_dir = Path(tempfile.gettempdir()) / f"splanjax_{chat_id}_{uuid.uuid4().hex}"
@@ -242,31 +282,31 @@ def store_result(context, chat_id, text, source_path=None):
     context.bot_data.setdefault("ocr_results", {})[chat_id] = {
         "text": text,
         "source": str(persistent_source) if persistent_source else None,
+        "languages": languages,
     }
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "👋 Welcome to SPLANJOX OCR Scanner!\n\n"
-        "🌐 OCR languages: English, Tamil and Sinhala\n"
-        "📸 Send one image or multiple images together\n"
-        "📄 Send a scanned PDF\n"
-        "📝 Download TXT, Word or searchable PDF\n"
-        "🔤 Translate OCR results to English, Tamil or Sinhala\n\n"
-        "Use /help for commands."
+        "👋 Welcome to OCR Scanner X\n\n"
+        "Send me a photo, screenshot or PDF and I'll extract the text for you.\n\n"
+        "🌐 Supports: English • தமிழ் • සිංහල",
+        reply_markup=main_keyboard(),
     )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "📖 SPLANJOX OCR Scanner\n\n"
-        "1. Send an image or PDF.\n"
-        "2. Preview the extracted text.\n"
-        "3. Choose TXT, Word or searchable PDF.\n"
-        "4. Translate with the language buttons.\n\n"
+        "Send a photo, screenshot or PDF to extract its text. "
+        "You can send multiple images together.\n\n"
+        "Choose a language with /language. Results can be copied, "
+        "translated or downloaded as TXT, Word or searchable PDF.\n\n"
         "Commands:\n"
         "/start - Start the bot\n"
+        "/language - Choose OCR language\n"
         "/help - Show instructions\n"
+        "/about - About this bot\n"
         "/status - Check OCR engine status\n"
         "/translate en|ta|si - Translate a custom text message\n\n"
         f"Maximum file size: {MAX_FILE_SIZE // (1024 * 1024)} MB\n"
@@ -275,8 +315,23 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def language_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Choose the language used for OCR. Auto uses English, Tamil and Sinhala.",
+        reply_markup=language_keyboard(),
+    )
+
+
+async def about_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "OCR Scanner X extracts text from images and scanned PDFs, "
+        "with English, Tamil and Sinhala OCR."
+    )
+
+
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tesseract_path = shutil.which("tesseract") or TESSERACT_CMD
+    languages = context.user_data.get("ocr_languages", OCR_LANGUAGES)
     if tesseract_path:
         status = f"✅ Tesseract available\n`{tesseract_path}`"
     else:
@@ -285,7 +340,7 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "⚙️ SPLANJOX OCR Scanner Status\n\n"
         f"{status}\n"
-        f"🌐 Languages: `{OCR_LANGUAGES}`\n"
+        f"🌐 Languages: `{languages}`\n"
         f"📦 Max file size: {MAX_FILE_SIZE // (1024 * 1024)} MB",
         parse_mode="Markdown",
     )
@@ -293,7 +348,8 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def process_files(update, context, files):
     message = update.message
-    status = await message.reply_text("⏳ Processing files... Please wait.")
+    status = await message.reply_text("⏳ Scanning your file...")
+    languages = context.user_data.get("ocr_languages", OCR_LANGUAGES)
 
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -317,12 +373,21 @@ async def process_files(update, context, files):
 
                 extension = input_path.suffix.lower()
                 if extension == ".pdf":
-                    text = await asyncio.to_thread(extract_pdf_text, input_path)
+                    text = await asyncio.to_thread(
+                        extract_pdf_text,
+                        input_path,
+                        languages,
+                    )
                 elif extension in SUPPORTED_IMAGES:
-                    text = await asyncio.to_thread(extract_image_text, input_path)
+                    text = await asyncio.to_thread(
+                        extract_image_text,
+                        input_path,
+                        languages,
+                    )
                 else:
                     await status.edit_text(
-                        f"❌ Unsupported file: {filename}"
+                        "⚠️ That file type isn't supported.\n"
+                        "Please send a JPG, PNG or PDF."
                     )
                     return
 
@@ -335,33 +400,52 @@ async def process_files(update, context, files):
 
             extracted_text = "\n\n".join(texts).strip()
             if not extracted_text:
-                await status.edit_text("⚠️ No readable text found.")
+                await status.edit_text(
+                    "⚠️ I couldn't find any text in that image.\n"
+                    "Try a clearer, well-lit photo with the text facing straight on."
+                )
                 return
 
             chat_id = message.chat_id
-            store_result(context, chat_id, extracted_text, first_source)
-
-            preview = extracted_text[:4000]
-            if len(extracted_text) > 4000:
-                preview += "\n\n…preview truncated"
-
-            await status.edit_text("✅ OCR completed.")
-            await message.reply_text(
-                f"👁 OCR Preview:\n\n{preview}",
-                reply_markup=result_keyboard(),
+            store_result(
+                context,
+                chat_id,
+                extracted_text,
+                first_source,
+                languages,
             )
+
+            result_message = f"✅ Text extracted\n\n{extracted_text}"
+            if len(result_message) <= 4096:
+                await status.edit_text(
+                    result_message,
+                    reply_markup=result_keyboard(),
+                )
+            else:
+                await status.edit_text(
+                    "✅ Text extracted. It's longer than Telegram's message "
+                    "limit, so I've attached it as a TXT file.",
+                    reply_markup=result_keyboard(),
+                )
+                output_path = temp_dir / "SPLANJOX_OCR_Result.txt"
+                output_path.write_text(extracted_text, encoding="utf-8")
+                with output_path.open("rb") as output_file:
+                    await message.reply_document(
+                        document=output_file,
+                        filename=output_path.name,
+                        caption="📄 Extracted text",
+                    )
     except ValueError as error:
         await status.edit_text(f"⚠️ {error}")
     except pytesseract.TesseractNotFoundError:
         logger.exception("Tesseract executable not found")
         await status.edit_text(
-            "❌ OCR engine not found. Install Tesseract and add "
-            "Tamil and Sinhala language data."
+            "⚠️ OCR engine not found. Please contact the bot administrator."
         )
     except pytesseract.TesseractError:
         logger.exception("Tesseract OCR error")
         await status.edit_text(
-            "❌ OCR failed. Check the Tesseract language data."
+            "⚠️ OCR failed. Please try another file or contact the bot administrator."
         )
     except Exception:
         logger.exception("File processing failed")
@@ -373,8 +457,12 @@ async def process_files(update, context, files):
 async def handle_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.message
     chat_id = message.chat_id
+    requested_mode = context.user_data.get("scan_mode")
 
     if message.photo:
+        if requested_mode == "pdf":
+            await message.reply_text("Please send a PDF document for PDF scanning.")
+            return
         telegram_file = await message.photo[-1].get_file()
         filename = "uploaded_image.jpg"
         item = {"telegram_file": telegram_file, "filename": filename}
@@ -388,8 +476,17 @@ async def handle_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
         is_pdf = extension == ".pdf" or document.mime_type == "application/pdf"
         if not (is_image or is_pdf):
             await message.reply_text(
-                "❌ Unsupported file. Send an image or PDF."
+                "⚠️ That file type isn't supported.\n"
+                "Please send a JPG, PNG or PDF."
             )
+            return
+        if requested_mode == "image" and not is_image:
+            await message.reply_text(
+                "Please send a JPG, PNG or other supported image."
+            )
+            return
+        if requested_mode == "pdf" and not is_pdf:
+            await message.reply_text("Please send a PDF document.")
             return
 
         telegram_file = await document.get_file()
@@ -397,6 +494,7 @@ async def handle_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         return
 
+    context.user_data.pop("scan_mode", None)
     media_group_id = message.media_group_id
     if media_group_id:
         buffer_key = f"{chat_id}:{media_group_id}"
@@ -427,35 +525,110 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     chat_id = query.message.chat_id
-    data = context.bot_data.setdefault("ocr_results", {}).get(chat_id)
+    action = query.data
 
-    if not data:
-        await query.answer("No OCR result available.", show_alert=True)
+    if action in {"scan_image", "scan_pdf"}:
+        context.user_data["scan_mode"] = (
+            "image" if action == "scan_image" else "pdf"
+        )
+        prompt = (
+            "📸 Send a photo or supported image."
+            if action == "scan_image"
+            else "📄 Send a PDF document."
+        )
+        await query.edit_message_text(prompt)
         return
 
-    action = query.data
+    if action == "language":
+        await query.edit_message_text(
+            "Choose the language used for OCR. Auto uses English, Tamil and Sinhala.",
+            reply_markup=language_keyboard(),
+        )
+        return
+
+    language_options = {
+        "language_auto": ("Auto (English, Tamil and Sinhala)", OCR_LANGUAGES),
+        "language_eng": ("English", "eng"),
+        "language_tam": ("Tamil", "tam"),
+        "language_sin": ("Sinhala", "sin"),
+    }
+    if action in language_options:
+        label, languages = language_options[action]
+        context.user_data["ocr_languages"] = languages
+        await query.edit_message_text(f"✅ OCR language set to {label}.")
+        return
+
+    if action == "help":
+        await query.edit_message_text(
+            "Send a photo, screenshot or PDF to extract its text. "
+            "You can send multiple images together.\n\n"
+            "Use /language to choose the OCR language. Results can be copied, "
+            "translated or downloaded as TXT, Word or searchable PDF."
+        )
+        return
+
+    if action == "rescan":
+        context.user_data.pop("scan_mode", None)
+        await query.message.reply_text(
+            "Send another photo, image or PDF to scan."
+        )
+        return
+
+    if action == "translate":
+        await query.message.reply_text(
+            "Choose a language to translate the extracted text into.",
+            reply_markup=translation_keyboard(),
+        )
+        return
+
+    data = context.bot_data.setdefault("ocr_results", {}).get(chat_id)
+    if not data:
+        await query.message.reply_text("No OCR result is available yet.")
+        return
+
     text = data["text"]
     source = Path(data["source"]) if data["source"] else None
 
-    if action == "preview":
-        preview = text[:4000]
-        if len(text) > 4000:
-            preview += "\n\n…preview truncated"
-        await query.message.reply_text(f"👁 OCR Preview:\n\n{preview}")
+    if action in {"copy_result", "preview"}:
+        if len(text) <= 4096:
+            await query.message.reply_text(text)
+        else:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                output = Path(temp_dir) / "SPLANJOX_OCR_Result.txt"
+                output.write_text(text, encoding="utf-8")
+                with output.open("rb") as output_file:
+                    await query.message.reply_document(
+                        document=output_file,
+                        filename=output.name,
+                        caption="📄 Text is too long to send as a message.",
+                    )
         return
 
     if action.startswith("translate_"):
         targets = {"translate_en": "en", "translate_ta": "ta", "translate_si": "si"}
+        if action not in targets:
+            return
         target = targets[action]
         try:
             translated = await asyncio.to_thread(
                 GoogleTranslator(source="auto", target=target).translate,
                 text[:4900],
             )
-            await query.message.reply_text(
-                f"🌐 Translated text ({target}):\n\n{translated}",
-                reply_markup=result_keyboard(),
-            )
+            result = f"🌐 Translated text ({target}):\n\n{translated}"
+            if len(result) <= 4096:
+                await query.message.reply_text(result)
+            else:
+                await query.message.reply_text(
+                    "🌐 Translation is too long for a message; sending it as a TXT file."
+                )
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    output = Path(temp_dir) / "SPLANJOX_Translation.txt"
+                    output.write_text(translated, encoding="utf-8")
+                    with output.open("rb") as output_file:
+                        await query.message.reply_document(
+                            document=output_file,
+                            filename=output.name,
+                        )
         except Exception:
             logger.exception("Translation failed")
             await query.message.reply_text(
@@ -482,6 +655,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     source,
                     text,
                     output,
+                    data.get("languages", OCR_LANGUAGES),
                 )
             else:
                 await query.message.reply_text(
@@ -577,6 +751,15 @@ async def self_ping_loop(url):
 
 
 async def post_init(application):
+    await application.bot.set_my_commands([
+        BotCommand("start", "Start the bot"),
+        BotCommand("language", "Choose OCR language"),
+        BotCommand("help", "How to use"),
+        BotCommand("about", "About this bot"),
+        BotCommand("status", "Check OCR engine status"),
+        BotCommand("translate", "Translate text"),
+    ])
+
     if not os.getenv("PORT") and not os.getenv("RENDER_EXTERNAL_URL"):
         logger.info("PORT is not set; Render health endpoint is disabled")
         return
@@ -638,6 +821,8 @@ def main():
 
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CommandHandler("language", language_command))
+    application.add_handler(CommandHandler("about", about_command))
     application.add_handler(CommandHandler("status", status_command))
     application.add_handler(CommandHandler("translate", translate_command))
     application.add_handler(CallbackQueryHandler(handle_callback))
